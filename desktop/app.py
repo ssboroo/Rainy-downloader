@@ -6,7 +6,7 @@ import customtkinter as ctk
 from desktop.controller import Controller
 from desktop.tasks import TaskRunner
 from host.storage import DEFAULTS
-from license_engine import device_id, public_key
+from license_engine import device_id, public_key, key_fingerprint
 from host.runtime import ROOT,health,ensure_worker
 from host.browser_install import register,status,CHROMIUM_ID
 BLUE='#2563EB';BG='#F3F6FC';INK='#172B4D';MUTED='#63738D';BORDER='#E2E9F4'
@@ -197,15 +197,27 @@ class App(ctk.CTk):
         ctk.CTkButton(card,text='Device ID хуулах',command=copy_device).pack(anchor='w',padx=24,pady=8)
         ctk.CTkButton(card,text='Лиценз авах · Telegram @boroobro',command=lambda:webbrowser.open('https://t.me/boroobro')).pack(fill='x',padx=24,pady=8)
         self.label(card,'Device ID болон худалдан авалтын мэдээллээ админд илгээнэ үү.',12,MUTED,wraplength=570).pack(anchor='w',padx=24)
-        self.license_entry=ctk.CTkTextbox(card,height=85);self.license_entry.pack(fill='x',padx=24,pady=12)
+        self.label(card,'② LICENSE KEY · Админаас авсан түлхүүр',14,INK,True).pack(anchor='w',padx=24,pady=(16,5))
+        self.license_entry=ctk.CTkTextbox(card,height=92,font=('Consolas',13),wrap='char');self.license_entry.pack(fill='x',padx=24,pady=4)
+        def paste_key():
+            try:token=self.clipboard_get()
+            except Exception:return self.say('Clipboard-д лицензийн түлхүүр алга.',True)
+            self.license_entry.delete('1.0','end');self.license_entry.insert('1.0',token.strip())
+        ctk.CTkButton(card,text='License key буулгах',command=paste_key,fg_color='#EAF1FF',text_color=BLUE).pack(anchor='w',padx=24,pady=6)
+        self.license_result=self.label(card,'',12,MUTED,wraplength=550);self.license_result.pack(anchor='w',padx=24,pady=4)
+        pem=public_key()
+        self.label(card,'Админы Key ID: '+(key_fingerprint(pem) if pem else 'ТОХИРУУЛААГҮЙ'),11,MUTED).pack(anchor='w',padx=24)
+
         def activate():
             if self.controller is None:return self.say('Түр хүлээнэ үү.')
             token=self.license_entry.get('1.0','end').strip()
+            if not token:return self.license_result.configure(text='Лицензийн түлхүүрээ оруулна уу.',text_color='#B65858')
+            self.license_result.configure(text='Лиценз шалгаж байна…',text_color=MUTED)
             def run():
                 if not public_key(): raise ValueError('Энэ build-д баталгаажуулах public key тохируулаагүй.')
                 return self.controller.store.license.activate(token,public_key())
-            self.async_call(run,lambda _:self.say('PRO Lifetime идэвхжлээ.'))
-        ctk.CTkButton(card,text='Лиценз идэвхжүүлэх',height=42,command=activate).pack(fill='x',padx=24,pady=8)
+            self.async_call(run,lambda _:(self.license_result.configure(text='✓ PRO Lifetime амжилттай идэвхжлээ.',text_color='#2C9F80'),self.say('PRO Lifetime идэвхжлээ.')),on_error=lambda error:self.license_result.configure(text=str(error),text_color='#B65858'))
+        ctk.CTkButton(card,text='③ ЛИЦЕНЗ ИДЭВХЖҮҮЛЭХ',height=42,command=activate).pack(fill='x',padx=24,pady=8)
         self.label(card,'Windows дахин суулгасан бол хуучин түлхүүрээ дахин оруулна. Device ID өөрчлөгдвөл шинэ ID болон төлбөрийн баримтаа @boroobro руу илгээнэ үү.',12,MUTED,wraplength=550).pack(anchor='w',padx=24,pady=18)
         def set_device(value):
             self.device_field.configure(state='normal');self.device_field.delete(0,'end');self.device_field.insert(0,value);self.device_field.configure(state='readonly')

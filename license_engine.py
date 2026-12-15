@@ -59,25 +59,68 @@ def create_license_payload(device: str, license_id: str | None = None, replaces:
             "tier": "PRO", "lifetime": True, "device_id_hash": device_hash(device), "replaces_license_id": replaces,
             "issued_at": int(time.time())}
 
+def key_fingerprint(public_key_pem: bytes) -> str:
+    """64-bit public-key identifier for diagnosing mismatched builds, not authentication."""
+    from cryptography.hazmat.primitives import serialization
+    key = serialization.load_pem_public_key(public_key_pem)
+    return hashlib.sha256(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).hexdigest()[:16].upper()
+
+def normalize_license_token(token: str) -> str:
+    return "".join(token.split())
+
 def sign_license(payload: dict, private_key_pem: bytes, password: bytes) -> str:
+    """Compact R2 token, full Ed25519 signature, device binding and recovery lineage."""
     from cryptography.hazmat.primitives import serialization
     key = serialization.load_pem_private_key(private_key_pem, password=password)
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return _b64(raw) + "." + _b64(key.sign(raw))
+    pub = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    if payload.get("product") != PRODUCT or payload.get("version") != LICENSE_VERSION or payload.get("tier") != "PRO" or payload.get("lifetime") is not True or payload.get("expires_at") is not None:
+        raise ValueError("Invalid lifetime payload")
+    binding = bytes.fromhex(payload["device_id_hash"])
+    if len(binding)!=32: raise ValueError("Invalid device hash")
+    previous = bytes.fromhex(payload.get("replaces_license_id") or "")
+    lid = bytes.fromhex(payload["license_id"])
+    if len(lid)!=16 or len(previous) not in (0,16): raise ValueError("Invalid license ID")
+    header = bytes.fromhex(key_fingerprint(pub)) + binding[:8] + lid + int(payload["issued_at"]).to_bytes(4,"big") + previous
+    raw = b"RAINY-LIFETIME-R2\0" + header + binding
+    return "R2-" + _b64(header) + "." + _b64(key.sign(raw))
 
 def verify_license(token: str, public_key_pem: bytes, device: str | None = None) -> dict:
     from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    token = normalize_license_token(token)
+    if not public_key_pem:
+        raise ValueError("Энэ хувилбарт админы public key тохируулаагүй байна.")
     try:
-        encoded, signature = token.strip().split(".", 1)
-        raw = _unb64(encoded)
         key = serialization.load_pem_public_key(public_key_pem)
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
         if not isinstance(key, Ed25519PublicKey): raise ValueError("Invalid key type")
-        if len(token) > 8192 or _b64(raw) != encoded or _b64(_unb64(signature)) != signature: raise ValueError("Invalid encoding")
-        key.verify(_unb64(signature), raw)
+        if not token or len(token)>8192: raise ValueError("Invalid length")
+        encoded, signature = token.split(".",1)
+        compact = encoded.startswith("R2-")
+        encoded = encoded[3:] if compact else encoded
+        raw = _unb64(encoded)
+        sig = _unb64(signature)
+        if _b64(raw)!=encoded or _b64(sig)!=signature or len(sig)!=64: raise ValueError("Invalid encoding")
+    except Exception as exc:
+        raise ValueError("Лицензийн түлхүүрийн формат буруу. Бүтэн түлхүүрээ хуулж оруулна уу.") from exc
+    if compact:
+        if len(raw) not in (36,52):
+            raise ValueError("Лицензийн түлхүүр дутуу эсвэл гэмтсэн байна.")
+        if raw[:8].hex().upper()!=key_fingerprint(public_key_pem):
+            raise ValueError("Key Generator болон Downloader-ийн public key таарахгүй байна. Админаас тохирох суулгац авна уу.")
+        binding = bytes.fromhex(device_hash(device))
+        if raw[8:16]!=binding[:8]:
+            raise ValueError("Энэ түлхүүр өөр Device ID-д зориулагдсан байна.")
+        try:
+            key.verify(sig,b"RAINY-LIFETIME-R2\0"+raw+binding)
+        except Exception as exc:
+            raise ValueError("Лицензийн гарын үсэг буруу эсвэл түлхүүр гэмтсэн байна.") from exc
+        return {"product":PRODUCT,"version":LICENSE_VERSION,"license_id":raw[16:32].hex(),"tier":"PRO","lifetime":True,"device_id_hash":binding.hex(),"issued_at":int.from_bytes(raw[32:36],"big"),"replaces_license_id":raw[36:].hex()}
+    # Preserve compatibility with previously issued JSON-based licenses.
+    try:
+        key.verify(sig,raw)
         payload = json.loads(raw.decode("utf-8"))
     except Exception as exc:
-        raise ValueError("Лицензийн түлхүүр буруу эсвэл гэмтсэн байна.") from exc
+        raise ValueError("Лицензийн гарын үсэг буруу. Админы public key таарч байгаа эсэхийг шалгана уу.") from exc
     if not isinstance(payload,dict): raise ValueError("Лицензийн бүтэц буруу.")
     if not isinstance(payload.get("license_id"),str) or not payload["license_id"] or type(payload.get("issued_at")) is not int or payload.get("expires_at") is not None:
         raise ValueError("Лицензийн мэдээлэл буруу.")
@@ -114,7 +157,7 @@ class LicenseState:
     def activate(self, token: str, public_key_pem: bytes):
         payload = verify_license(token, public_key_pem)
         with sqlite3.connect(self.db_path,factory=ClosingConnection) as db:
-            db.executemany("INSERT OR REPLACE INTO state VALUES (?,?)", [("license_token", _b64(protect_state(token.strip().encode()))), ("license_id", payload["license_id"])])
+            db.executemany("INSERT OR REPLACE INTO state VALUES (?,?)", [("license_token", _b64(protect_state(normalize_license_token(token).encode()))), ("license_id", payload["license_id"])])
         return payload
     def is_pro(self, public_key_pem: bytes) -> bool:
         token = self._get("license_token")
