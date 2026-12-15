@@ -22,10 +22,8 @@ try {
     Check-Native 'JavaScript tests'
     & $python -m PyInstaller --noconfirm --clean --onedir --windowed --name RAINY --paths $root --collect-all customtkinter --collect-submodules pywinauto --collect-submodules comtypes --collect-all cryptography --icon extension/icons/rainy.ico desktop/entry.py
     Check-Native 'Desktop EXE'
-    & $python -m PyInstaller --noconfirm --clean --onedir --windowed --name RAINY-Key-Generator --paths $root --collect-all customtkinter --collect-all cryptography key_generator/entry.py
+    & $python -m PyInstaller --noconfirm --clean --onefile --windowed --name RAINY-Key-Generator --paths $root --collect-all cryptography --distpath release --workpath keygen-build key_generator/entry.py
     Check-Native 'Key Generator EXE'
-    New-Item -ItemType Directory -Force release | Out-Null
-    Copy-Item dist/RAINY-Key-Generator/release/RAINY-Key-Generator.exe release/ -Force -ErrorAction SilentlyContinue
     & $python -m PyInstaller --noconfirm --clean --onedir --console --name RAINY.Native --paths $root --distpath native-dist --workpath native-build host/native_entry.py
     Check-Native 'Native EXE'
     Copy-Item native-dist/RAINY.Native/RAINY.Native.exe dist/RAINY/ -Force
