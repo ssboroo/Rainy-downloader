@@ -50,8 +50,6 @@ class App(ctk.CTk):
             return controller,snapshot,h
         self.async_call(initialize,self.initialized)
         if os.name=='nt':
-            from desktop.floating import FloatingControl
-            self.floating=FloatingControl(self)
             self.protocol('WM_DELETE_WINDOW',self.iconify)
     def label(self,parent,text,size=13,color=INK,bold=False,**kw):return ctk.CTkLabel(parent,text=text,font=('Segoe UI',size,'bold' if bold else 'normal'),text_color=color,justify='left',**kw)
     def card(self,parent):return ctk.CTkFrame(parent,fg_color='white',corner_radius=18,border_width=1,border_color=BORDER)
@@ -245,7 +243,7 @@ class App(ctk.CTk):
     def copy_error(self,job):
         self.clipboard_clear();self.clipboard_append(f"URL: {job['url']}\nФормат: {job['format']}\nАлдаа: {job['error']}");self.say('Алдааны мэдээлэл хуулагдлаа.')
     def build_browsers(self):
-        p=self.pages['browsers'];self.heading(p,'Браузерын холболт','Видео тоглож байгааг яг танихад helper хэрэгтэй. Өргөтгөлгүй хөвөгч товчийг тохиргооноос гараар асаана.')
+        p=self.pages['browsers'];self.heading(p,'Браузерын холболт','RAINY товч зөвхөн видео эсвэл аудио тоглож байгаа үед харагдана. Браузерын өргөтгөл шаардлагатай.')
         self.browser_rows=ctk.CTkFrame(p,fg_color='transparent');self.browser_rows.grid(row=2,column=0,sticky='ew');self.browser_rows.grid_columnconfigure(0,weight=1)
         ctk.CTkButton(p,text='Холболтыг бүртгэх / засах',height=43,command=lambda:self.async_call(lambda:register(ROOT),lambda r:(self.say('Native host бүртгэгдлээ. Өргөтгөлийг тусад нь зөвшөөрнө үү.'),self.refresh_browsers()))).grid(row=3,column=0,sticky='ew',pady=(18,10))
         ctk.CTkButton(p,text='Chromium өргөтгөлийн хавтас нээх',height=40,fg_color='#EAF1FF',text_color=BLUE,command=self.open_extension).grid(row=4,column=0,sticky='ew',pady=6)
@@ -270,7 +268,7 @@ class App(ctk.CTk):
         ctk.CTkButton(card,text='Хавтас сонгох',height=33,fg_color='#EAF1FF',text_color=BLUE,command=self.choose_folder).grid(row=2,column=0,sticky='w',padx=23,pady=12)
         self.label(card,'Үндсэн формат, чанарыг «Шинэ таталт» хэсэгт сонгоно.\nБраузерын товч энэ тохиргоог ашиглана.',12,MUTED).grid(row=3,column=0,sticky='w',padx=23,pady=12)
         self.float_var=ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(card,text='Өргөтгөлгүй хөвөгч товч (видео тоглолтыг танихгүй)',variable=self.float_var,font=('Segoe UI',12)).grid(row=4,column=0,sticky='w',padx=23,pady=12)
+        self.label(card,'Автомат татах товч: зөвхөн тоглуулж буй медианд (браузерын өргөтгөл).',12,MUTED,wraplength=570).grid(row=4,column=0,sticky='w',padx=23,pady=12)
         ctk.CTkButton(card,text='Тохиргоо хадгалах',height=43,command=self.save_settings).grid(row=5,column=0,sticky='ew',padx=23,pady=(10,23))
         self.label(p,'Сайтын нэвтрэх cookie-г автоматаар уншихгүй.\nТатсан файлыг RAINY сервер рүү дамжуулахгүй.\nПрограмыг хаахад таталтын worker ажиллаж үлдэж болно.',11,MUTED).grid(row=3,column=0,sticky='w',pady=24)
     def choose_folder(self):
@@ -278,7 +276,7 @@ class App(ctk.CTk):
         if folder:self.folder.set(folder)
     def save_settings(self):
         if self.controller is None:self.say('Програм бэлдэж байна. Түр хүлээнэ үү.');return
-        settings={'folder':self.folder.get(),'format':self.format.get(),'quality':int(self.quality.get()[:-1]),'audio_quality':int(self.audio_quality.get().split()[0]),'showFloating':self.float_var.get()}
+        settings={'folder':self.folder.get(),'format':self.format.get(),'quality':int(self.quality.get()[:-1]),'audio_quality':int(self.audio_quality.get().split()[0]),'showFloating':False}
         self.async_call(lambda:self.controller.save_settings(settings),lambda s:self.say('Тохиргоо хадгалагдлаа.'))
 
 def main():App().mainloop()
