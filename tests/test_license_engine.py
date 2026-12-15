@@ -33,6 +33,6 @@ class LicenseEngineTests(unittest.TestCase):
             state=LicenseState(folder); state.record_video_download()
             target=Path(folder)/"backup.db"; state.backup(target)
             import sqlite3
-            with sqlite3.connect(target) as db: self.assertEqual(db.execute("SELECT video_count FROM usage").fetchone()[0],1)
+            with sqlite3.connect(target,factory=__import__("license_engine").ClosingConnection) as db: self.assertEqual(db.execute("SELECT video_count FROM usage").fetchone()[0],1)
 
 if __name__=="__main__": unittest.main()

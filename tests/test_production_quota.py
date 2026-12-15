@@ -29,7 +29,7 @@ class QuotaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             s=Store(Path(folder)/"queue.db")
             s.enqueue({"url":"https://youtu.be/a","folder":folder})
-            with sqlite3.connect(s.path) as c:c.execute("DELETE FROM quota")
+            with s.db() as c:c.execute("DELETE FROM quota")
             with self.assertRaises(ValueError):s.remaining()
     def test_reactivate_and_unlimited(self):
         with tempfile.TemporaryDirectory() as folder:
