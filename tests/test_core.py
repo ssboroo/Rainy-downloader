@@ -47,7 +47,8 @@ class RaceTests(unittest.TestCase):
                 s.update(j['id'],{'status':state,'progress':100})
                 self.assertEqual(s.get(j['id'])['status'],'cancelled')
     def test_old_active_jobs_remain_addressable(self):
-        with tempfile.TemporaryDirectory() as d:
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d, patch('license_engine.LicenseState.is_pro',return_value=True):
             s=Store(Path(d)/'q.db'); first=s.enqueue({'url':'https://youtu.be/first','folder':d})
             s.update(first['id'],{'status':'downloading'})
             for i in range(205):

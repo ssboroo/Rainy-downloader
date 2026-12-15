@@ -9,3 +9,8 @@ native-build/
 native-dist/
 dist/
 release/
+
+rainy_public_key.py
+*.pem
+keygen-build/
+desktop-dist/

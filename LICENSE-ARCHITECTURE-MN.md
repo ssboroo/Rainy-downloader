@@ -1,0 +1,5 @@
+# Офлайн лицензийн архитектур
+Ed25519 гарын үсэг, product/version/license_id/tier/lifetime/device_id_hash/issued_at/replaces_license_id. Зөвхөн public key хоёр хэрэглэгчийн binary-д build үед оруулна. Private PEM админд нууц үгээр шифрлэгдэнэ.
+Windows CIM SMBIOS UUID, эх хавтан, BIOS serial ашиглан hash хийнэ; боломжгүй бол MachineGuid, эцэст нь hostname fallback. Төхөөрөмжийн мэдээлэл өөрчлөгдөж болдог тул гараар сэргээх шаардлага гарна. V2 ID нь өмнөх туршилтын V1 ID-тай нийцэхгүй.
+Queue.db дахь quota reservation болон job нэг SQLite transaction-д; амжилттай бол done, алдаа/цуцлалт/тасралт бол release. DPAPI seal нь мөрийн өөрчлөлтийг илрүүлнэ, activation token user-bound DPAPI. Хуучин хувилбарын таталтын түүхээс quota шилжүүлэхгүй. Нэг Windows хэрэглэгчийн profile-д тооцно.
+Офлайн enforcement нь DB устгах, бүхэлд нь rollback хийх, binary patch хийх, хуурамч hardware ID ашиглах зэрэг өндөр чадвартай хэрэглэгчээс бүрэн хамгаалахгүй. REVOKED/RESTORED нь админ бүртгэлд л үйлчилнэ. Сервергүй үед хуучин хэрэглэгчийн key-г алсаас цуцлах боломжгүй.

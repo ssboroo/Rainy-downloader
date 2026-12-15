@@ -23,7 +23,7 @@ def executable_command(mode,frozen=None,exe=None):
     frozen=FROZEN if frozen is None else frozen;exe=exe or sys.executable
     if frozen:
         # The native console helper must spawn GUI executable in worker-only mode.
-        binary=str(ROOT/'RAINY.exe') if Path(exe).stem.lower()=='rainy.native' else exe
+        binary=str(ROOT/'RAINY-Downloader.exe') if Path(exe).stem.lower()=='rainy.native' else exe
         return [binary,'--'+mode]
     return [exe,'-m','host.'+mode]
 

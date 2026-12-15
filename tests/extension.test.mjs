@@ -49,3 +49,15 @@ test('download control only for actively playing video',()=>{
  assert.equal(isPlayingVideo({paused:false,ended:false,readyState:3,currentTime:1,videoWidth:1920,videoHeight:1080}),true);
  for(const diff of [{paused:true},{ended:true},{readyState:1},{currentTime:0},{videoWidth:0}])assert.equal(isPlayingVideo({paused:false,ended:false,readyState:3,currentTime:1,videoWidth:1920,videoHeight:1080,...diff}),false);
 });
+import {isPlayingMedia} from '../extension/video-source.js';
+test('audio and video playback gates fail closed',()=>{
+ const v={tagName:'VIDEO',paused:false,ended:false,seeking:false,readyState:4,currentTime:2,playbackRate:1,videoWidth:1920,videoHeight:1080};
+ assert.equal(isPlayingMedia(v),true);
+ assert.equal(isPlayingMedia({...v,tagName:'AUDIO',videoWidth:0,videoHeight:0}),true);
+ for(const diff of [{paused:true},{ended:true},{seeking:true},{error:{}},{mediaKeys:{}},{playbackRate:0},{readyState:2},{currentTime:0},{videoWidth:0}])assert.equal(isPlayingMedia({...v,...diff}),false);
+ assert.equal(isPlayingMedia(v,false),false);
+});
+test('unknown blob and ordinary webpages do not resolve as media',()=>{
+ assert.equal(resolveVideoUrl({pageUrl:'https://example.com/news',mediaUrl:'blob:unknown',videoCount:1}),null);
+ assert.equal(resolveVideoUrl({pageUrl:'https://example.com/audio',mediaUrl:'https://cdn.example.com/song.mp3'}),'https://cdn.example.com/song.mp3');
+});

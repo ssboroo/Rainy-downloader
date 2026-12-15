@@ -20,7 +20,7 @@ export function resolveVideoUrl({pageUrl,anchors=[],mediaUrl='',videoCount=1}){
  const site=isHost(h,'youtube.com')||h==='youtu.be'?'youtube':isHost(h,'instagram.com')?'instagram':isHost(h,'facebook.com')?'facebook':isHost(h,'x.com')||isHost(h,'twitter.com')?'x':isHost(h,'tiktok.com')?'tiktok':null;
  if(site){const candidates=new Set(anchors.map(value=>permalink(value,site)).filter(Boolean));if(candidates.size>1)return null;if(candidates.size===1)return [...candidates][0];return permalink(pageUrl,site);}
  try{if(/^https?:/.test(mediaUrl))return normalizeUrl(mediaUrl);}catch{}
- try{return videoCount===1?normalizeUrl(pageUrl):null;}catch{return null;}
+ return null; // Unknown blob or ambiguous webpage is not a verified media URL.
 }
 export function inlinePayload(p){
  const settings=validateSettings({format:p.format,quality:p.quality,audio_quality:p.audio_quality});
@@ -28,3 +28,10 @@ export function inlinePayload(p){
 }
 
 export function isPlayingVideo(v){return !v.paused&&!v.ended&&v.readyState>=2&&v.currentTime>0&&v.videoWidth>0&&v.videoHeight>0;}
+
+// Only show controls for playing, unencrypted media in the visible document.
+export function isPlayingMedia(media,documentVisible=true){
+ if(!documentVisible||media.paused||media.ended||media.seeking||media.error||media.mediaKeys||media.playbackRate<=0||media.readyState<3||!(media.currentTime>0))return false;
+ if(String(media.tagName).toUpperCase()==='AUDIO')return true;
+ return isPlayingVideo(media);
+}
