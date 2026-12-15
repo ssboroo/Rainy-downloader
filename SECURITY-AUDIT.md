@@ -1,0 +1,4 @@
+# Security audit (source review, not certification)
+Fixed: quota absent from queue/native worker; serialized reservations and terminal transition counting. Local quota seal and activation token use Windows DPAPI; Linux test fallback is not secure storage. Public key injection rejects private PEM. Consumer installer excludes admin executable. Explicit Ed25519 validation and canonical token encoding. Device identity now hardware-based where available.
+Existing worker checks output within selected folder, avoids shell interpolation, and verifies tool SHA256; not a robust sandbox for untrusted sites. No mandatory license network calls.
+Residual: offline rollback/deletion, hardware spoofing, multi-user profile resets, unsigned binaries, manual verification may be falsified, remote revocation impossible. Windows DPAPI/scaling/installation and live downloads require testing. No claim of production readiness.

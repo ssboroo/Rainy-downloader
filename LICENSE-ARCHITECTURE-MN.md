@@ -1,21 +1,5 @@
-# RAINY Downloader — Offline лицензийн архитектур
-
-## Баталгаажсан шаардлага
-- FREE: 10 видео таталт; PRO: 50,000₮ нэг удаагийн төлбөр, Lifetime, нэг төхөөрөмж.
-- Downloader-д зөвхөн Ed25519 public key байрлана. Signing private key зөвхөн админ Key Generator-ийн тусдаа орчинд байна.
-- Лиценз нь бүтээгдэхүүн, хувилбар, license ID, төхөөрөмжийн hash, үүсгэсэн огноог агуулж гарын үсгээр баталгаажна.
-- SQLite бүртгэл болон хэрэглэгчийн нөөц хуулбар байна.
-
-## Хязгаарлалт ба сэргээх
-Офлайн горимд хэрэглэгчийн компьютер дээрх лицензийн төлөвийг серверээс шалгах боломжгүй. Windows reinstall эсвэл төхөөрөмжийн суурь ID өөрчлөгдвөл хэрэглэгч шинэ Device ID-г Key Generator операторт илгээнэ. Оператор хуучин license ID-г шалгаж, шинэ төхөөрөмжид зориулсан recovery лиценз гаргана. Үүнийг зөвхөн гар аргаар бүртгэнэ. Сервергүй тул өөр компьютерт нэгэн зэрэг хуулсан эсэх, хуучин түлхүүрийг алсаас хүчингүй болгохыг глобал түвшинд баталгаажуулах боломжгүй.
-
-Device ID нь Windows MachineGuid дээр тулгуурласан SHA-256 fingerprint. Windows-ийг дахин суулгах эсвэл эх хавтан солиход өөрчлөгдөж болно. Тиймээс recovery процесс зайлшгүй. Fingerprint нь абсолют hardware lock биш.
-
-FREE таталтын тоолуур локал SQLite-д байна. Хамгаалалттай Windows төхөөрөмжийн storage/DPAPI seal болон backup механизмыг production хувилбарт нэмж холбох шаардлагатай; одоогийн SQLite тоолуурыг хэрэглэгч database-аа устгах замаар reset хийх эрсдэлтэй.
-
-## Одоогийн аудитын эхлэл
-- Existing queue/history/settings database: `%LOCALAPPDATA%\\RAINYDownloader\\data\\queue.db`.
-- Existing app uses Python + CustomTkinter, SQLite, PyInstaller and Inno Setup.
-- Existing installer currently builds one GUI executable and one Native Messaging executable.
-- Existing validation covers CI tests, packaged GUI launch and installer build, but not actual Windows user install/uninstall or browser/site E2E.
-- Licensing modules must be wired into enqueue/download completion and packaged as a separate admin EXE before production release.
+# Офлайн лицензийн архитектур
+Ed25519 гарын үсэг, product/version/license_id/tier/lifetime/device_id_hash/issued_at/replaces_license_id. Зөвхөн public key хоёр хэрэглэгчийн binary-д build үед оруулна. Private PEM админд нууц үгээр шифрлэгдэнэ.
+Windows CIM SMBIOS UUID, эх хавтан, BIOS serial ашиглан hash хийнэ; боломжгүй бол MachineGuid, эцэст нь hostname fallback. Төхөөрөмжийн мэдээлэл өөрчлөгдөж болдог тул гараар сэргээх шаардлага гарна. V2 ID нь өмнөх туршилтын V1 ID-тай нийцэхгүй.
+Queue.db дахь quota reservation болон job нэг SQLite transaction-д; амжилттай бол done, алдаа/цуцлалт/тасралт бол release. DPAPI seal нь мөрийн өөрчлөлтийг илрүүлнэ, activation token user-bound DPAPI. Хуучин хувилбарын таталтын түүхээс quota шилжүүлэхгүй. Нэг Windows хэрэглэгчийн profile-д тооцно.
+Офлайн enforcement нь DB устгах, бүхэлд нь rollback хийх, binary patch хийх, хуурамч hardware ID ашиглах зэрэг өндөр чадвартай хэрэглэгчээс бүрэн хамгаалахгүй. REVOKED/RESTORED нь админ бүртгэлд л үйлчилнэ. Сервергүй үед хуучин хэрэглэгчийн key-г алсаас цуцлах боломжгүй.

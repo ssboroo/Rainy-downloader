@@ -6,6 +6,7 @@ import customtkinter as ctk
 from desktop.controller import Controller
 from desktop.tasks import TaskRunner
 from host.storage import DEFAULTS
+from license_engine import device_id, public_key
 from host.runtime import ROOT,health,ensure_worker
 from host.browser_install import register,status,CHROMIUM_ID
 BLUE='#2563EB';BG='#F3F6FC';INK='#172B4D';MUTED='#63738D';BORDER='#E2E9F4'
@@ -26,7 +27,7 @@ class App(ctk.CTk):
         self.label(self.sidebar,'RAINY',23,INK,True).pack(anchor='w',padx=27)
         self.label(self.sidebar,'ТАНЫ ТАТАЛТЫН СТУДИ',10,MUTED,True).pack(anchor='w',padx=29,pady=(3,34))
         self.nav={}
-        for key,text in [('download','↓   Шинэ таталт'),('queue','☷   Таталтууд'),('browsers','↗   Браузерын холболт'),('settings','⚙   Тохиргоо')]:
+        for key,text in [('download','↓   Шинэ таталт'),('queue','☷   Таталтууд'),('browsers','↗   Браузерын холболт'),('settings','⚙   Тохиргоо'),('license','★   Лиценз')]:
             b=ctk.CTkButton(self.sidebar,text=text,anchor='w',height=45,corner_radius=12,font=('Segoe UI',13),fg_color='white',text_color=MUTED,hover_color='#EEF4FF',command=lambda k=key:self.show(k));b.pack(fill='x',padx=17,pady=5);self.nav[key]=b
         ctk.CTkButton(self.sidebar,text='Бүрэн гарах',height=32,fg_color='white',text_color=MUTED,hover_color='#EEF4FF',command=self.destroy).pack(side='bottom',padx=20,pady=(0,15),fill='x')
         self.label(self.sidebar,'ТАНЫ ТӨХӨӨРӨМЖИД\nШУУД ХАДГАЛНА.',10,MUTED).pack(side='bottom',padx=27,pady=30,anchor='w')
@@ -41,7 +42,7 @@ class App(ctk.CTk):
         self.pages={}
         for name in self.nav:
             p=ctk.CTkFrame(self.body,fg_color='transparent');p.grid_columnconfigure(0,weight=1);self.pages[name]=p
-        self.build_download();self.build_queue();self.build_browsers();self.build_settings();self.show('download')
+        self.build_download();self.build_queue();self.build_browsers();self.build_settings();self.build_license();self.show('download')
         self.after(80,self.drain);self.after(400,self.poll)
         def initialize():
             controller=Controller();snapshot=controller.snapshot();h=health()
@@ -185,7 +186,38 @@ class App(ctk.CTk):
             self.poll_pending=True
             self.async_call(self.controller.snapshot,self.on_snapshot,on_error=lambda e:setattr(self,'poll_pending',False))
         self.after(1200,self.poll)
+    def build_license(self):
+        p=self.pages['license'];self.heading(p,'RAINY Lifetime','Нэг удаагийн төлбөр · Нэг компьютер · Офлайн идэвхжүүлэлт')
+        card=self.card(p);card.grid(row=2,column=0,sticky='ew');card.grid_columnconfigure(0,weight=1)
+        self.license_status=self.label(card,'Шалгаж байна…',22,BLUE,True);self.license_status.pack(anchor='w',padx=24,pady=20)
+        self.label(card,'PRO · 50,000₮ · Хязгааргүй таталт',15,INK,True).pack(anchor='w',padx=24)
+        self.label(card,'Device ID',12,MUTED).pack(anchor='w',padx=24,pady=(18,4))
+        self.device_field=ctk.CTkEntry(card,height=40);self.device_field.pack(fill='x',padx=24)
+        self.device_field.insert(0,'Шалгаж байна…');self.device_field.configure(state='readonly')
+        def copy_device():
+            self.clipboard_clear();self.clipboard_append(self.device_field.get());self.say('Device ID хууллаа.')
+        ctk.CTkButton(card,text='Device ID хуулах',command=copy_device).pack(anchor='w',padx=24,pady=8)
+        ctk.CTkButton(card,text='Лиценз авах · Telegram @boroobro',command=lambda:webbrowser.open('https://t.me/boroobro')).pack(fill='x',padx=24,pady=8)
+        self.label(card,'Device ID болон худалдан авалтын мэдээллээ админд илгээнэ үү.',12,MUTED,wraplength=570).pack(anchor='w',padx=24)
+        self.license_entry=ctk.CTkTextbox(card,height=85);self.license_entry.pack(fill='x',padx=24,pady=12)
+        def activate():
+            if self.controller is None:return self.say('Түр хүлээнэ үү.')
+            token=self.license_entry.get('1.0','end').strip()
+            def run():
+                if not public_key(): raise ValueError('Энэ build-д баталгаажуулах public key тохируулаагүй.')
+                return self.controller.store.license.activate(token,public_key())
+            self.async_call(run,lambda _:self.say('PRO Lifetime идэвхжлээ.'))
+        ctk.CTkButton(card,text='Лиценз идэвхжүүлэх',height=42,command=activate).pack(fill='x',padx=24,pady=8)
+        self.label(card,'Windows дахин суулгасан бол хуучин түлхүүрээ дахин оруулна. Device ID өөрчлөгдвөл шинэ ID болон төлбөрийн баримтаа @boroobro руу илгээнэ үү.',12,MUTED,wraplength=550).pack(anchor='w',padx=24,pady=18)
+        def set_device(value):
+            self.device_field.configure(state='normal');self.device_field.delete(0,'end');self.device_field.insert(0,value);self.device_field.configure(state='readonly')
+        self.async_call(device_id,set_device)
     def on_snapshot(self,snap):
+        remaining=snap.get('remaining')
+        status='PRO · Lifetime' if remaining is None else f'FREE · {remaining}/10 таталт үлдсэн'
+        self.license_status.configure(text=status)
+        self.nav['license'].configure(text='★   '+status)
+
         self.poll_pending=False;self.float_enabled=snap['settings'].get('showFloating',False)
         self.nav['queue'].configure(text=f"☷   Таталтууд   {snap['active_count']}")
         if self.selected=='queue' and snap['jobs']!=self.last_jobs:

@@ -1,11 +1,11 @@
 """Offline administrator key generator. Private key never ships with Downloader."""
-import os, sqlite3, uuid, time, getpass
+import os, sqlite3, uuid, time, re, shutil
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
-from license_engine import create_license_payload, sign_license, device_id
+from license_engine import create_license_payload, sign_license, device_id, verify_license, ClosingConnection
 
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "RAINYKeyGenerator"
 DB = DATA / "keys.db"
@@ -14,14 +14,18 @@ PUBLIC = DATA / "public_key.pem"
 
 def connect():
     DATA.mkdir(parents=True, exist_ok=True)
-    db=sqlite3.connect(DB)
+    db=sqlite3.connect(DB,factory=ClosingConnection)
     db.execute("""CREATE TABLE IF NOT EXISTS licenses(
       license_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, token TEXT NOT NULL,
       status TEXT NOT NULL, created_at INTEGER NOT NULL, customer TEXT DEFAULT '',
       note TEXT DEFAULT '', replaces_license_id TEXT DEFAULT '')""")
+    db.execute("""CREATE TABLE IF NOT EXISTS history(
+        id INTEGER PRIMARY KEY, license_id TEXT NOT NULL, status TEXT NOT NULL,
+        at INTEGER NOT NULL, detail TEXT NOT NULL)""")
     return db
 
 def load_or_create_key():
+    DATA.mkdir(parents=True,exist_ok=True)
     if PRIVATE.exists():
         password=simpledialog.askstring("Админ нууц үг","Private key нээх нууц үг:",show="*")
         if password is None: raise RuntimeError("Нууц үг оруулаагүй.")
@@ -32,7 +36,8 @@ def load_or_create_key():
         password=simpledialog.askstring("Шинэ админ түлхүүр","Private key хамгаалах нууц үг үүсгэнэ үү:",show="*")
         if not password or len(password)<12: raise RuntimeError("12-аас доошгүй тэмдэгттэй нууц үг шаардлагатай.")
         key=Ed25519PrivateKey.generate()
-        PRIVATE.write_bytes(key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.BestAvailableEncryption(password.encode())))
+        with PRIVATE.open("xb") as f:
+            f.write(key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.BestAvailableEncryption(password.encode())))
         PUBLIC.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
     return key,password.encode()
 
@@ -57,20 +62,34 @@ class Generator(tk.Tk):
         ttk.Button(actions,text="Public key экспортлох",command=self.export_public).pack(side="left",padx=(0,8))
         ttk.Button(actions,text="SQLite backup",command=self.backup).pack(side="left")
         ttk.Button(actions,text="Шинэчилж харах",command=self.refresh).pack(side="right")
+        more=tk.Frame(self,bg="#F3F6FC");more.pack(fill="x",padx=24,pady=4)
+        for label,fn in [("Хуулах",self.copy_selected),("ACTIVATED",self.activate_manual),("REVOKED",self.revoke),("Сэргээх лиценз",self.replace),("Түүх",self.history),("Key backup",self.key_backup),("DB restore",self.restore_db)]:
+            ttk.Button(more,text=label,command=fn).pack(side="left",padx=2)
+        self.search=tk.StringVar()
+        ttk.Entry(self,textvariable=self.search).pack(fill="x",padx=24,pady=4)
+        self.search.trace_add("write",lambda *_:self.refresh())
         self.tree=ttk.Treeview(self,columns=("device","status","date","customer"),show="headings")
         for col,title,width in [("device","Device ID",290),("status","Төлөв",90),("date","Огноо",145),("customer","Хэрэглэгч",180)]:
             self.tree.heading(col,text=title);self.tree.column(col,width=width)
         self.tree.pack(fill="both",expand=True,padx=24,pady=(0,20)); self.refresh()
-    def issue(self):
+    def issue(self, replaces=""):
         device=self.device.get().strip()
-        if not device.startswith("RAINY-") or len(device)<20:
+        if not re.fullmatch(r"RAINY-(?:[0-9A-F]{8}-){3}[0-9A-F]{8}",device):
             messagebox.showerror("Алдаа","Зөв Device ID оруулна уу.");return
         license_id=uuid.uuid4().hex
-        payload=create_license_payload(device,license_id)
+        payload=create_license_payload(device,license_id,replaces)
         token=sign_license(payload,self.key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.BestAvailableEncryption(self.password)),self.password)
         with connect() as db:
-            db.execute("INSERT INTO licenses(license_id,device_id,token,status,created_at,customer,note) VALUES(?,?,?,?,?,?,?)",
-                       (license_id,device,token,"ISSUED",int(time.time()),self.customer.get().strip(),self.note.get().strip()))
+            db.execute("BEGIN IMMEDIATE")
+            if replaces:
+                row=db.execute("SELECT status FROM licenses WHERE license_id=?",(replaces,)).fetchone()
+                if not row or row[0] not in ("ISSUED","ACTIVATED"):
+                    messagebox.showerror("Алдаа","Өмнөх лиценз сэргээх боломжгүй.");return
+                db.execute("UPDATE licenses SET status='RESTORED' WHERE license_id=?",(replaces,))
+                db.execute("INSERT INTO history(license_id,status,at,detail) VALUES(?,?,?,?)",(replaces,"RESTORED",int(time.time()),license_id))
+            db.execute("INSERT INTO licenses(license_id,device_id,token,status,created_at,customer,note,replaces_license_id) VALUES(?,?,?,?,?,?,?,?)",
+                       (license_id,device,token,"ISSUED",int(time.time()),self.customer.get().strip(),self.note.get().strip(),replaces))
+            db.execute("INSERT INTO history(license_id,status,at,detail) VALUES(?,?,?,?)",(license_id,"ISSUED",int(time.time()),replaces))
         self.clipboard_clear();self.clipboard_append(token);self.refresh()
         messagebox.showinfo("Амжилттай","PRO Lifetime түлхүүр үүслээ. Clipboard-д хуулсан.")
     def export_public(self):
@@ -81,13 +100,69 @@ class Generator(tk.Tk):
     def backup(self):
         path=filedialog.asksaveasfilename(defaultextension=".db",initialfile="RAINY-Key-Generator-backup.db",filetypes=[("SQLite","*.db")])
         if path:
-            with connect() as src,sqlite3.connect(path) as dst:src.backup(dst)
+            with connect() as src,sqlite3.connect(path,factory=ClosingConnection) as dst:src.backup(dst)
             messagebox.showinfo("Backup","SQLite backup амжилттай.")
+    def selected(self):
+        selected=self.tree.selection()
+        if not selected:
+            messagebox.showerror("Алдаа","Лиценз сонгоно уу.");return None
+        with connect() as db:
+            return db.execute("SELECT license_id,device_id,token,status,customer FROM licenses WHERE license_id=?",(selected[0],)).fetchone()
+    def copy_selected(self):
+        row=self.selected()
+        if row:self.clipboard_clear();self.clipboard_append(row[2])
+    def change_status(self,status):
+        row=self.selected()
+        if not row:return
+        allowed={"ACTIVATED":("ISSUED",),"REVOKED":("ISSUED","ACTIVATED")}
+        if row[3] not in allowed[status]:
+            messagebox.showerror("Алдаа","Төлөв солих боломжгүй.");return
+        detail=simpledialog.askstring("Баталгаажуулалт","Хэрэглэгчийн идэвхжүүлсэн дэлгэц, Device ID болон захиалгыг шалгасан тэмдэглэл:" if status=="ACTIVATED" else "Хүчингүй болгох шалтгаан:")
+        if not detail or not detail.strip():return
+        with connect() as db:
+            db.execute("UPDATE licenses SET status=? WHERE license_id=?",(status,row[0]))
+            db.execute("INSERT INTO history(license_id,status,at,detail) VALUES(?,?,?,?)",(row[0],status,int(time.time()),detail))
+        self.refresh()
+    def activate_manual(self):self.change_status("ACTIVATED")
+    def revoke(self):self.change_status("REVOKED")
+    def replace(self):
+        row=self.selected()
+        if not row:return
+        try:
+            verify_license(row[2],self.key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo),row[1])
+        except ValueError as exc:messagebox.showerror("Алдаа",str(exc));return
+        if not messagebox.askyesno("Сэргээх","Төлбөрийн баримтыг шалгасан уу? Хуучин түлхүүрийг офлайнаар алсаас хүчингүй болгох боломжгүй."):return
+        self.customer.set(row[4])
+        self.issue(row[0])
+    def history(self):
+        row=self.selected()
+        if not row:return
+        with connect() as db:
+            records=db.execute("SELECT status,datetime(at,'unixepoch','localtime'),detail FROM history WHERE license_id=? ORDER BY id",(row[0],)).fetchall()
+        messagebox.showinfo("Түүх",row[0]+"\n"+"\n".join(" | ".join(r) for r in records))
+    def key_backup(self):
+        path=filedialog.asksaveasfilename(defaultextension=".pem",initialfile="RAINY-encrypted-private.pem")
+        if path:
+            if Path(path).resolve()==PRIVATE.resolve():return
+            shutil.copyfile(PRIVATE,path)
+            messagebox.showinfo("Backup","Нууц үгээр шифрлэсэн private key хууллаа.")
+    def restore_db(self):
+        path=filedialog.askopenfilename(filetypes=[("SQLite","*.db")])
+        if not path or Path(path).resolve()==DB.resolve():return
+        if not messagebox.askyesno("Restore","Одоогийн бүртгэлийг backup файлаар солих уу? Одоогийн DB-г тусад нь хадгална."):return
+        try:
+            with sqlite3.connect(path,factory=ClosingConnection) as src,connect() as dst:
+                if src.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("Backup гэмтсэн.")
+                src.execute("SELECT license_id,token,status FROM licenses LIMIT 1")
+                with sqlite3.connect(DATA/("pre-restore-"+uuid.uuid4().hex+".db"),factory=ClosingConnection) as backup:dst.backup(backup)
+                src.backup(dst)
+            self.refresh()
+        except Exception as exc:messagebox.showerror("Restore",str(exc))
     def refresh(self):
         for item in self.tree.get_children():self.tree.delete(item)
         with connect() as db:
-            for row in db.execute("SELECT device_id,status,datetime(created_at,'unixepoch','localtime'),customer FROM licenses ORDER BY created_at DESC"):
-                self.tree.insert("", "end", values=row)
+            for row in db.execute("SELECT license_id,device_id,status,datetime(created_at,'unixepoch','localtime'),customer FROM licenses ORDER BY created_at DESC"):
+                if self.search.get().casefold() in " ".join(row).casefold():self.tree.insert("", "end", iid=row[0],values=row[1:])
 
 def main():
     root=tk.Tk();root.withdraw()

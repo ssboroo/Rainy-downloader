@@ -1,9 +1,14 @@
 name: Build Windows installer
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+  push:
+    branches: [main, feature/offline-lifetime-licensing]
     paths:
+      - 'license_engine.py'
+      - 'key_generator/**'
+      - 'tests/**'
       - 'host/**'
       - 'desktop/**'
       - 'extension/**'
@@ -12,7 +17,7 @@ on:
       - 'requirements-desktop.txt'
       - '.github/workflows/windows-installer.yml'
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -28,6 +33,18 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --yes --no-progress
+      - name: Prepare public verification key (CI only)
+        shell: pwsh
+        env:
+          RAINY_PUBLIC_PEM: ${{ vars.RAINY_PUBLIC_PEM }}
+        run: |
+          if ($env:RAINY_PUBLIC_PEM) {
+            $env:RAINY_PUBLIC_PEM | Set-Content -Encoding ascii "$env:RUNNER_TEMP/rainy-public.pem"
+          } else {
+            python -m pip install cryptography
+            python -c "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives import serialization as s; from pathlib import Path; import os; Path(os.environ['RUNNER_TEMP'],'rainy-public.pem').write_bytes(Ed25519PrivateKey.generate().public_key().public_bytes(s.Encoding.PEM,s.PublicFormat.SubjectPublicKeyInfo))"
+          }
+          "RAINY_PUBLIC_KEY_PATH=$env:RUNNER_TEMP/rainy-public.pem" >> $env:GITHUB_ENV
       - name: Build and smoke test
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,21 +52,13 @@ jobs:
         run: ./build-tools/build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: RAINY-Windows-Setup
+          name: RAINY-Windows-validation-only
           path: |
             release/RAINY-Setup.exe
+            release/RAINY-Key-Generator.exe
+            dist/RAINY/
             dist/RAINY/tools/versions.json
             dist/health-report.json
             dist/RAINY-Interface.png
           if-no-files-found: error
 
-      - name: Publish installer release
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          Copy-Item release/RAINY-Setup.exe release/RAINY-2.2.1-Setup.exe
-          $tag = "v2.2.1-build.${{ github.run_number }}"
-          gh release create $tag release/RAINY-Setup.exe release/RAINY-2.2.1-Setup.exe dist/RAINY-Interface.png --target "${{ github.sha }}" --title "RAINY Desktop $tag" --notes "Windows installer with extension-free floating browser download control. Built and smoke-tested on Windows. Browser UI Automation compatibility still requires an interactive user check. Unsigned installer."
-          if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }

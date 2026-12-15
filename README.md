@@ -31,3 +31,14 @@
 Windows CI: 43 Python + 9 Node tests, packaged dependency health, missing-tool failure, native host roundtrip, packaged GUI window launch, Inno Setup build амжилттай. Silent installer install/uninstall, браузер бүрийн бодит UIA, бодит сайтын видео таталт болон SmartScreen/code-signing шалгалт хийгдээгүй. Installer unsigned.
 
 [Дэлгэрэнгүй заавар](README-DESKTOP-MN.md) · [Шалгалтын тайлан](VALIDATION-DESKTOP.md) · [Dependencies](THIRD-PARTY-NOTICES.md)
+
+## Offline Lifetime candidate (PR #1)
+[Хэрэглэгчийн заавар](CUSTOMER-ACTIVATION-GUIDE-MN.md) · [Админы заавар](KEY-GENERATOR-GUIDE-MN.md) · [Архитектур](LICENSE-ARCHITECTURE-MN.md) · [Шалгалт](WINDOWS-TEST-REPORT.md) · [Аудит](SECURITY-AUDIT.md)
+
+Windows дээр Key Generator-оос экспортолсон public PEM ашиглан:
+```powershell
+$env:RAINY_PUBLIC_KEY_PATH = 'C:\secure\license_public_key.pem'
+powershell -ExecutionPolicy Bypass -File build-tools\build-windows.ps1
+```
+Output: dist/RAINY/RAINY-Downloader.exe (бүх dist/RAINY хавтастай), release/RAINY-Key-Generator.exe (admin-only), release/RAINY-Setup.exe.
+Өмнөх release холбоос нь хуучин хувилбар, шинэ лицензийн build биш. Windows validation дуусахаас өмнө түгээхгүй.

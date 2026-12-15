@@ -38,7 +38,7 @@ class IntegrationTests(unittest.TestCase):
             finally:lock.close()
     def test_native_process_roundtrip_and_origin(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);shutil.copytree('host',root/'host',ignore=shutil.ignore_patterns('__pycache__'))
+            root=Path(d);shutil.copytree('host',root/'host',ignore=shutil.ignore_patterns('__pycache__')); shutil.copy('license_engine.py',root)
             (root/'native-config.json').write_text(json.dumps({'extension_id':'a'*32}),encoding='utf-8')
             env={**os.environ,'LOCALAPPDATA':str(root/'user')}
             f=io.BytesIO();write_frame(f,{'id':1,'action':'snapshot','payload':{}})
